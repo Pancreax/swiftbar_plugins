@@ -101,6 +101,26 @@ def total_worked(events):
     return total
 
 
+def current_session_start(events):
+    if not events or events[-1]["type"] != "in":
+        return None
+    idx = len(events) - 1
+    session_start = parse_ts(events[idx]["timestamp"])
+    current_in = session_start
+    while idx >= 2:
+        prev_out = events[idx - 1]
+        prev_in = events[idx - 2]
+        if prev_out["type"] != "out" or prev_in["type"] != "in":
+            break
+        gap = current_in - parse_ts(prev_out["timestamp"])
+        if gap >= MIN_BREAK:
+            break
+        session_start = parse_ts(prev_in["timestamp"])
+        current_in = session_start
+        idx -= 2
+    return session_start
+
+
 def register_event(event_type):
     state = load_state()
     day = day_state(state)
@@ -133,7 +153,8 @@ def register_event(event_type):
         if not last_event or last_event["type"] != "in":
             return fail("no active IN")
         last_in = parse_ts(last_event["timestamp"])
-        if current - last_in > MAX_IN_DURATION:
+        session_start = current_session_start(events) or last_in
+        if current - session_start > MAX_IN_DURATION:
             return fail("OUT is late (over 6h)")
         projected = total + (current - last_in)
         if projected > WORK_LIMIT:
@@ -158,12 +179,12 @@ def print_menu():
 
     if last_event and last_event["type"] == "in":
         last_in = parse_ts(last_event["timestamp"])
+        session_start = current_session_start(events) or last_in
         in_progress = True
         worked_now = total + (current - last_in)
-        if total + MAX_IN_DURATION > WORK_LIMIT:
-            deadline = last_in + WORK_LIMIT - total
-        else:
-            deadline = last_in + MAX_IN_DURATION
+        max_in_deadline = session_start + MAX_IN_DURATION
+        daily_deadline = last_in + WORK_LIMIT - total
+        deadline = min(max_in_deadline, daily_deadline)
         status = (
             f"Working {format_hhmm(worked_now)} deadline {format_time(deadline)}"
         )
@@ -197,7 +218,10 @@ def print_menu():
 
     if in_progress and last_in:
         projected = total + (current - last_in)
-        deadline = last_in + MAX_IN_DURATION
+        session_start = current_session_start(events) or last_in
+        max_in_deadline = session_start + MAX_IN_DURATION
+        daily_deadline = last_in + WORK_LIMIT - total
+        deadline = min(max_in_deadline, daily_deadline)
         remaining = WORK_EXPECTED - projected
         notify_window = timedelta(minutes=10)
         time_to_deadline = deadline - current
