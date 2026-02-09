@@ -4,6 +4,9 @@ import os
 import shutil
 import concurrent.futures
 
+# Get the directory where this script is located
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 def get_folder_size(folder):
     total_size = 0
     for dirpath, dirnames, filenames in os.walk(folder):
@@ -57,4 +60,6 @@ with concurrent.futures.ThreadPoolExecutor() as executor:
     for folder_name, folder in folders.items():
         if folder_name in folder_sizes:
             size = human_readable_size(folder_sizes[folder_name])
-            print(f"{folder_name}: {size}")
+            # Use helper script to copy path to clipboard
+            helper_script = os.path.join(SCRIPT_DIR, '.copy_path.py')
+            print(f'{folder_name}: {size} | shell={helper_script} param1="{folder}" terminal=false refresh=false')
